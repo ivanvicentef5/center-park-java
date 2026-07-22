@@ -1,0 +1,54 @@
+name: CI - Center-Park Java Monorepo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - cp-auth-login
+          - cp-registrations
+          - cp-accounts-receivable
+          - cp-accounts-payable
+          - cp-manager
+          - cp-cnab
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Install cachalote-agent JAR
+        run: |
+          mkdir -p ${{ matrix.service }}/lib
+          mvn install:install-file \
+            -Dfile=${{ matrix.service }}/lib/cachalote-agent-0.1.0.jar \
+            -DpomFile=${{ matrix.service }}/lib/cachalote-agent-0.1.0.pom \
+            -DgroupId=com.cachalote \
+            -DartifactId=cachalote-agent \
+            -Dversion=0.1.0 \
+            -Dpackaging=jar \
+            -DlocalRepositoryPath=/root/.m2/repository \
+            -q
+        continue-on-error: true
+        working-directory: ${{ matrix.service }}
+
+      - name: Build and Test
+        run: ./mvnw clean package
+        working-directory: ${{ matrix.service }}
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.service }}-jar
+          path: ${{ matrix.service }}/target/*.jar
