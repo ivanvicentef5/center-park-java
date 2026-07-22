@@ -248,3 +248,20 @@ sh monitoring/scripts/auto-save-session.sh "mensagem do save"
 > **Última atualização:** 30/06/2026 — Início do Projeto
 >
 > **ShowRRasco!** 🛹🔥
+
+---
+## 🚀 Changelog — 19 a 21/07/2026
+
+| Data | Ação | Detalhes |
+|------|------|----------|
+| 19/07 | ✅ CoreDNS resolvido | VXLAN VPS-1 em enp0s6, 3 testes DNS OK |
+| 19/07 | 🆕 cp-registrations | 33/33 testes, Docker, CI, 100% Cachalote |
+| 20/07 | 🔧 cp-auth-login API Key | URL fixa, nova key, 151 métricas, 100% coverage |
+| 20/07 | 🆕 cp-accounts-receivable | 19/19 testes, K8s, 100% Cachalote |
+| 21/07 | 🆕 cp-accounts-payable | 15/15 testes, K8s, 100% Cachalote |
+| 21/07 | 🆕 cp-manager | 5/5 testes, K8s, 100% Cachalote |
+| 21/07 | 🆕 cp-cnab | 3/3 testes, K8s, 100% Cachalote |
+| 21/07 | 📦 Monorepo GitHub | github.com/ivanvicentef5/center-park-java |
+| 21/07 | 📚 Documentação | CACHALOTE_INTEGRATION.md, contexto crítico, TEST_REPORTs |
+
+**Byamba 🐎 — ShowRRasco! 🛹🔥**
