@@ -1,0 +1,208 @@
+======================================================================
+📂 CENTER-PARK-SGE — MIGRAÇÃO JAVA SPRING BOOT
+📁 /home/ivan/Documentos/Projetos/java/center-park
+======================================================================
+
+🎯 OBJETIVO: Migrar monolito Python FastAPI + React → 6 microserviços
+   Java Spring Boot + frontend React mantido + Kubernetes (Kind)
+
+======================================================================
+🧠 ESTRATÉGIA HÍBRIDA DE RETOMADA (3 NÍVEIS)
+======================================================================
+
+┌─────────────────────────────────────────────────────────────────┐
+│ 🐳 NÍVEL 3 — Whale Memory (imediato)                           │
+│ Via: remember scope=project|global type=reference|feedback      │
+│ Uso: Salvar snapshots rápidos e fatos importantes               │
+│-----------------------------------------------------------------│
+│ 📂 NÍVEL 2 — MONITORIA_DETALHADA.md                             │
+│ Via: edição manual / Whale agent                                │
+│ Uso: Changelog de sessões, decisões técnicas, histórico         │
+│-----------------------------------------------------------------│
+│ 📂 NÍVEL 1 — InsightsRancarabosEAfins.txt                       │
+│ Via: edição manual / Whale agent                                │
+│ Uso: Organograma, estratégia, pendências, plano geral           │
+└─────────────────────────────────────────────────────────────────┘
+
+💡 RECUPERAÇÃO PÓS-TRAVAMENTO:
+   1. Whale carrega memórias automaticamente no startup
+   2. Ler este arquivo (Nível 1) para contexto geral
+   3. Ler MONITORIA_DETALHADA.md (Nível 2) para última sessão
+   4. Continuar de onde parou pelas pendências
+
+======================================================================
+📋 ORGANOGRAMA DOS PROJETOS
+======================================================================
+
+📁 /home/ivan/Documentos/
+│
+├── 📂 Python_Ivan/
+│   └── 📂 UNIGER-CSR/
+│       └── 📂 Center-Park-SGE/     ← 🐍 MONOLITO ORIGINAL (Python FastAPI)
+│           ├── backend/            ← Código fonte a ser migrado
+│           ├── frontend/           ← React 19 (será mantido)
+│           └── docker-compose.yml
+│
+├── 📂 Projetos/
+│   └── 📂 java/
+│       └── 📂 center-park/         ← ☕ PROJETO NOVO (Java Spring Boot)
+│           ├── utils/              ← Documentação e análises
+│           ├── monitoring/         ← Scripts de auto-save
+│           ├── cp-auth-login/      ← 🚧 Microserviço 1
+│           ├── cp-registrations/   ← 🚧 Microserviço 2
+│           ├── cp-accounts-receivable/ ← 🚧 Microserviço 3
+│           ├── cp-accounts-payable/    ← 🚧 Microserviço 4
+│           ├── cp-manager/         ← 🚧 Microserviço 5
+│           ├── cp-cnab/            ← 🚧 Microserviço 6
+│           └── frontend/           ← 🚧 Cópia do React mantido
+│
+└── ⚠️ REGRA: Sempre confirmar em qual projeto antes de editar!
+
+======================================================================
+📋 MICROSSERVIÇOS — DEFINIÇÃO
+======================================================================
+
+┌─────────────────────┬──────────────────────────────┬──────────────────────┐
+│ Microserviço        │ Domínio                      │ Prefixo API          │
+├─────────────────────┼──────────────────────────────┼──────────────────────┤
+│ 1. cp-auth-login    │ Autenticação, JWT, usuários  │ /api/auth            │
+│ 2. cp-registrations │ Clientes, Bancos, Tenants    │ /api/clientes, banks │
+│ 3. cp-accounts-     │ Contas a Receber (mensal.)   │ /api/contas-receber  │
+│    receivable       │                              │                      │
+│ 4. cp-accounts-     │ Contas a Pagar (despesas)    │ /api/contas-pagar    │
+│    payable          │                              │                      │
+│ 5. cp-manager       │ Dashboard, Balance,          │ /api/dashboard,      │
+│                     │ Conta Corrente, APM          │ balance, conta-corr. │
+│ 6. cp-cnab          │ Upload/processamento CNAB    │ /api/cnab            │
+└─────────────────────┴──────────────────────────────┴──────────────────────┘
+
+Banco: PostgreSQL com schemas separados por serviço
+Comunicação: REST síncrono + eventos futuros
+Gateway: Spring Cloud Gateway / Nginx
+
+======================================================================
+📋 PENDÊNCIAS CONSOLIDADAS — CENTER-PARK-SGE MIGRAÇÃO
+======================================================================
+
+🔴 FASE 1 — FUNDAÇÃO (CRÍTICO):
+  [x] 1. Setup workspace Java + Maven
+  [x] 2. cp-auth-login: implementado (32 arquivos, 37 testes)
+  [x] 3. Dockerfile cp-auth-login + template
+  [ ] 4. Criar estrutura base dos demais microserviços
+  [ ] 5. Implementar cp-registrations (clientes + bancos)
+  [ ] 6. Definir API contracts (OpenAPI) compartilhados
+
+🟡 FASE 2 — NEGÓCIO (IMPORTANTE):
+  [ ] 6. Implementar cp-accounts-receivable (mensalidades)
+  [ ] 7. Implementar cp-accounts-payable (despesas)
+  [ ] 8. Implementar cp-manager (dashboard + ledger + balance)
+  [ ] 9. Implementar cp-cnab (upload + processamento CNAB)
+  [ ] 10. Integrar frontend React com novos endpoints
+
+🟢 FASE 3 — INFRA & DEVOPS (LEGAL DE TER):
+  [x] 11. Dockerizar cp-auth-login + template para demais
+  [x] 12. docker-compose híbrido com profiles (infra/services/frontend/all)
+  [x] 13. Schemas PostgreSQL separados por microserviço (init-db.sql)
+  [ ] 14. Dockerizar demais microserviços
+  [ ] 15. Setup Kind (Kubernetes local)
+  [ ] 16. Helm charts para cada serviço
+  [ ] 17. GitHub Actions CI/CD
+  [ ] 18. ArgoCD para GitOps
+  [ ] 19. Deploy em VPS
+
+======================================================================
+--- Sessão: 30/06/2026 — Início do Projeto 🌟 ---
+
+* 🆕 PROJETO CRIADO: Migração Center-Park-SGE → Java Spring Boot
+  - 6 microserviços definidos (cp-auth-login, cp-registrations,
+    cp-accounts-receivable, cp-accounts-payable, cp-manager, cp-cnab)
+  - Análise completa salva em utils/analise_inicial_center_park-sge.txt
+  - Estratégia híbrida 3 níveis implementada
+  - Whale memory salva para recuperação pós-travamento
+
+* 📄 Análise inicial: 432 linhas
+  - Modelo de dados (9 entidades + enums)
+  - 28 rotas de API mapeadas
+  - Regras de negócio documentadas
+  - Mapeamento serviço → entidades → endpoints
+  - 6 microserviços definidos (cp-auth-login, cp-registrations,
+    cp-accounts-receivable, cp-accounts-payable, cp-manager, cp-cnab)
+  - Análise completa salva em utils/analise_inicial_center_park-sge.txt
+  - Estratégia híbrida 3 níveis implementada
+  - Whale memory salva para recuperação pós-travamento
+
+* 📄 Análise inicial: 432 linhas
+  - Modelo de dados (9 entidades + enums)
+  - 28 rotas de API mapeadas
+  - Regras de negócio documentadas
+  - Mapeamento serviço → entidades → endpoints
+
+======================================================================
+--- Sessão: 30/06/2026 — cp-auth-login Completo ✅ ---
+
+* ☕ cp-auth-login IMPLEMENTADO (32 arquivos)
+  - Security: JWT (access 15min + refresh 7d), BCrypt, Spring Security
+  - AuthController: register, login, refresh, logout
+  - HealthController: /api/health, /api/health/ping
+  - AuthService: registro, login, refresh com rotação
+  - SessionService: Redis (sessões + blacklist)
+  - JPA: User, Tenant + Flyway (V1, V2, V3 seed admin)
+  - ExceptionHandler global com 3 exceções customizadas
+  - OpenAPI/Swagger configurado
+
+* 🧪 37 TESTES UNITÁRIOS criados e documentados
+  - AuthServiceTest (9): register, login, refresh, logout
+  - JwtTokenProviderTest (7): criação, validação, escopo
+  - SessionServiceTest (8): Redis session/blacklist
+  - AuthControllerTest (7): MockMVC endpoints
+  - UserRepositoryTest (6): H2 repository
+
+* 🐳 ESTRATÉGIA DOCKER COMPOSE DEFINIDA
+  - Híbrido com profiles: infra / services / frontend / all
+  - Dockerfile cp-auth-login (multi-stage: build + JRE alpine)
+  - PostgreSQL + Redis em compose.infra.yml
+  - 6 MS em compose.services.yml
+  - Schemas separados: auth, registrations, receivable, payable, manager, cnab
+  - .env.example com todas as variáveis
+
+* 🆕 PROJETO CRIADO: Migração Center-Park-SGE → Java Spring Boot
+  - 6 microserviços definidos (cp-auth-login, cp-registrations,
+    cp-accounts-receivable, cp-accounts-payable, cp-manager, cp-cnab)
+  - Análise completa salva em utils/analise_inicial_center_park-sge.txt
+  - Estratégia híbrida 3 níveis implementada
+  - Whale memory salva para recuperação pós-travamento
+
+* 📄 Análise inicial: 432 linhas
+  - Modelo de dados (9 entidades + enums)
+  - 28 rotas de API mapeadas
+  - Regras de negócio documentadas
+  - Mapeamento serviço → entidades → endpoints
+
+======================================================================
+--- 🚀 PRÓXIMA SESSÃO: Escolher próximos passos! ---
+
+1. ⏳ Fase 6: Teste funcional do cp-auth-login (pendente)
+2. 🔧 Reinstalar Gitea no cluster K8s (ServerSpace)
+3. 🔧 Conectar ArgoCD ao Gitea (fluxo GitOps)
+4. 🔧 Deploy cp-auth-login no cluster K8s
+
+======================================================================
+🎯 STATUS ATUAL:
+   📦 cp-auth-login: 32 arquivos ✅ | 37 testes ✅ | Dockerfile ✅
+   🐳 Docker Compose: híbrido c/ profiles ✅
+   ☸️ Lab K8s ServerSpace: instalação completa ✅
+   📦 Repositório GitHub: github.com/ivanvicentef5/lab-k8s-serverspace ✅
+   🐙 Gitea: pendente reinstalação
+   Última ação: 06/07/2026 — Subida do lab para GitHub
+   🔔 Pendências do lab: 1) Gitea, 2) ArgoCD→Gitea, 3) Deploy cp-auth-login
+   ShowRRasco! 🛹🔥
+======================================================================
+
+======================================================================
+--- cp-registrations — TESTES DOCUMENTADOS (19/07/2026) ---
+======================================================================
+Status: ✅ 33/33 TESTES APROVADOS
+Relatório: cp-registrations/TEST_REPORT.md
+Tipos: Repository (10) + Service (14) + Controller (9)
+Ferramentas: JUnit5, Mockito, H2, MockMvc, Spring Boot Test
+======================================================================

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Maven Wrapper
+MAVEN_VERSION="3.9.8"
+MAVEN_HOME="$HOME/.m2/wrapper/dists/apache-maven-$MAVEN_VERSION"
+MAVEN_URL="https://archive.apache.org/dist/maven/maven-3/$MAVEN_VERSION/binaries/apache-maven-$MAVEN_VERSION-bin.zip"
+
+if [ ! -f "$MAVEN_HOME/bin/mvn" ]; then
+    echo "Baixando Maven $MAVEN_VERSION..."
+    mkdir -p "$(dirname "$MAVEN_HOME")"
+    curl -sL "$MAVEN_URL" -o /tmp/maven.zip
+    unzip -q /tmp/maven.zip -d "$(dirname "$MAVEN_HOME")"
+    rm /tmp/maven.zip
+fi
+
+exec "$MAVEN_HOME/bin/mvn" "$@"

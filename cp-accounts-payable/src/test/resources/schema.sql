@@ -1,0 +1,1 @@
+CREATE SCHEMA IF NOT EXISTS payable; SET SCHEMA payable;

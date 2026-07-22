@@ -1,0 +1,432 @@
+================================================================================
+ANÁLISE INICIAL - Center-Park-SGE → Microserviços Java Spring Boot
+================================================================================
+Data: 2026
+Autor: Whale Agent
+Descrição: Análise completa do monolito Center-Park-SGE (Python FastAPI + React)
+           para migração para 6 microserviços Java Spring Boot + Kubernetes.
+================================================================================
+
+1. VISÃO GERAL
+================================================================================
+
+Center-Park-SGE é um Sistema de Gestão de Estacionamentos — plataforma financeira
+para controle de mensalidades, contas a receber/pagar, processamento CNAB e
+conciliação bancária.
+
+Stack atual:
+  - Backend: Python 3.11+ · FastAPI · SQLAlchemy 2.0 async · PostgreSQL · Redis
+  - Frontend: React 19 · Vite · Tailwind CSS v4 · shadcn/ui · ReUI Data Grid
+  - Infra: Docker Compose · Nginx
+
+Stack alvo:
+  - Backend: Java 17+ · Spring Boot 3.x · Spring Data JPA · PostgreSQL
+  - Frontend: Mesmo (React 19 · Vite · Tailwind CSS v4 · shadcn/ui)
+  - Infra: Kubernetes (Kind) · Helm · ArgoCD · GitHub Actions
+
+--------------------------------------------------------------------------------
+
+2. ESTRUTURA DO PROJETO ATUAL
+================================================================================
+
+Monolito em: /home/ivan/Documentos/Python_Ivan/UNIGER-CSR/Center-Park-SGE/
+
+/
+├── backend/                    # Python FastAPI
+│   ├── app/
+│   │   ├── api/                # 11 routers (endpoints)
+│   │   │   ├── auth.py         # /api/auth
+│   │   │   ├── banks.py        # /api/banks
+│   │   │   ├── clientes.py     # /api/clientes
+│   │   │   ├── contas_receber.py  # /api/contas-receber
+│   │   │   ├── contas_pagar.py    # /api/contas-pagar
+│   │   │   ├── conta_corrente.py  # /api/conta-corrente
+│   │   │   ├── balance.py      # /api/balance
+│   │   │   ├── cnab.py         # /api/cnab
+│   │   │   ├── dashboard.py    # /api/dashboard
+│   │   │   ├── health.py       # /api/health
+│   │   │   ├── apm.py          # /api/apm
+│   │   │   └── tests.py
+│   │   ├── models/
+│   │   │   ├── models.py       # SQLAlchemy models (9 entidades)
+│   │   │   └── enums.py        # Enums do domínio
+│   │   ├── schemas/            # Pydantic v2
+│   │   │   ├── base.py         # ApiResponse, PaginatedResponse
+│   │   │   ├── auth.py         # Schemas de autenticação
+│   │   │   ├── financeiro.py   # Schemas financeiros
+│   │   │   └── tenant.py       # Schemas de tenant/banco
+│   │   ├── services/
+│   │   │   ├── auth.py         # AuthService
+│   │   │   ├── financeiro.py   # FinanceiroService (ledger/balance)
+│   │   │   ├── session.py      # SessionService (Redis)
+│   │   │   ├── deepseek_client.py
+│   │   │   ├── grafana_client.py
+│   │   │   └── grafana_integration.py
+│   │   ├── middleware/
+│   │   │   ├── cors.py
+│   │   │   ├── apm.py
+│   │   │   └── rate_limit.py
+│   │   ├── cnab/
+│   │   │   ├── base.py         # BaseCnabParser
+│   │   │   ├── cnab400.py      # Cnab400Parser
+│   │   │   └── factory.py      # CnabParserFactory
+│   │   ├── tasks/
+│   │   │   └── monitor.py
+│   │   ├── utils/
+│   │   │   └── security.py     # JWT, bcrypt
+│   │   ├── config.py           # Pydantic Settings
+│   │   ├── database.py         # SQLAlchemy async engine
+│   │   ├── redis_client.py     # Redis async client
+│   │   └── main.py             # FastAPI app
+│   ├── alembic/                # Migrations
+│   └── requirements.txt
+├── frontend/                   # React 19 + Vite
+│   ├── src/
+│   │   ├── App.jsx             # Router principal
+│   │   ├── main.jsx
+│   │   ├── services/
+│   │   │   ├── api.js          # Axios + interceptors JWT/RUM
+│   │   │   ├── authService.js
+│   │   │   └── financeiroService.js
+│   │   ├── pages/              # 18 páginas
+│   │   ├── components/         # shadcn/ui + ReUI Data Grid
+│   │   ├── context/
+│   │   ├── hooks/
+│   │   ├── lib/
+│   │   └── styles/
+│   ├── package.json
+│   └── vite.config.js
+├── docker-compose.yml
+├── .env
+└── README.md
+
+--------------------------------------------------------------------------------
+
+3. MODELO DE DADOS (PostgreSQL)
+================================================================================
+
+9 entidades + 1 tabela associativa (N:N):
+
+3.1 Tenant (Estacionamento)
+   id, uuid, nome, nome_reduzido, cnpj, endereco, telefone, email,
+   is_active, created_at, updated_at, deleted_at (soft delete)
+
+3.2 User (Usuário)
+   id, uuid, tenant_id (FK), username (unique), email (unique),
+   hashed_password, full_name, cpf, perfil (Admin/Financeiro/Operador),
+   is_active, created_at, updated_at, deleted_at
+
+3.3 Cliente (Cliente do estacionamento)
+   id, uuid, tenant_id (FK), nome, cpf_cnpj (unique), email, telefone,
+   placa_veiculo, veiculo_descricao, endereco, vencimento_dia,
+   observacoes, is_active, created_at, updated_at, deleted_at
+   Relacionamento N:N com Banco (tabela cliente_banks)
+
+3.4 Banco (Instituição financeira)
+   id, uuid, codigo_banco, nome, nome_reduzido, cnpj, website,
+   layout_cnab_padrao, is_active, created_at, updated_at
+
+3.5 BankLayout (Layouts por banco)
+   id, banco_id (FK), layout, parametros (JSON)
+
+3.6 ContaReceber (Mensalidades)
+   id, uuid, tenant_id (FK), cliente_id (FK), competencia (YYYY-MM),
+   valor_total (centavos), valor_pago, data_vencimento, data_pagamento,
+   status (Pendente/Pago/Atrasado/Cancelado/Parcial),
+   forma_pagamento, observacoes, created_at, updated_at, deleted_at
+
+3.7 ContaPagar (Despesas)
+   id, uuid, tenant_id (FK), fornecedor, descricao, categoria,
+   valor_total (centavos), valor_pago, data_vencimento, data_pagamento,
+   status, forma_pagamento, observacoes, created_at, updated_at, deleted_at
+
+3.8 ContaCorrente (Ledger imutável)
+   id, uuid, tenant_id (FK), cliente_id (FK),
+   tipo (Receber/Pagar/Estorno/Juros/Desconto),
+   valor (centavos), saldo_anterior, saldo_atual,
+   forma_pagamento, descricao, documento_referencia,
+   data_movimento, created_at
+
+3.9 Balance (Posição consolidada por cliente)
+   id, cliente_id (FK), tenant_id (FK),
+   saldo, total_receber, total_pago, ultima_atualizacao
+
+3.10 CnabFile (Arquivos CNAB processados)
+   id, uuid, tenant_id (FK), bank_id (FK),
+   tipo (Remessa/Retorno), layout (400/240),
+   filename, original_filename, file_size,
+   status (Pendente/Processando/Processado/Erro),
+   total_registros, total_erros, log_processamento,
+   created_at, processed_at
+
+3.11 cliente_banks (Tabela associativa N:N)
+   cliente_id, banco_id
+
+--------------------------------------------------------------------------------
+
+4. ENUMS DO DOMÍNIO
+================================================================================
+
+PerfilUsuario:  ADMIN=1, FINANCEIRO=2, OPERADOR=3
+StatusConta:    PENDENTE=1, PAGO=2, ATRASADO=3, CANCELADO=4, PARCIAL=5
+TipoTransacao:  RECEBER=1, PAGAR=2, ESTORNO=3, JUROS=4, DESCONTO=5
+FormaPagamento: DINHEIRO=1, CARTAO_CREDITO=2, CARTAO_DEBITO=3,
+                PIX=4, BOLETO=5, TRANSFERENCIA=6, DEPOSITO=7
+TipoCNAB:       REMESSA=1, RETORNO=2
+StatusCNAB:     PENDENTE=1, PROCESSANDO=2, PROCESSADO=3, ERRO=4
+LayoutCNAB:     CNAB400=1, CNAB240=2
+
+--------------------------------------------------------------------------------
+
+5. ROTAS DA API COMPLETAS
+================================================================================
+
+# Autenticação (/api/auth)
+POST /register        - Registrar usuário
+POST /login           - Login (retorna access + refresh tokens)
+POST /refresh         - Renovar access token
+POST /logout          - Logout
+
+# Clientes (/api/clientes)
+GET  /                - Listar (paginado, filtros: tenant_id, nome, is_active)
+GET  /{id}/           - Obter por ID (com bancos)
+POST /                - Criar (com vinculo de bancos)
+PATCH /{id}/          - Atualizar parcial
+DELETE /{id}/         - Remover (hard se sem movimentações, soft se tiver)
+
+# Bancos (/api/banks)
+GET  /                - Listar (paginado)
+GET  /{id}/           - Obter por ID
+POST /                - Criar
+PATCH /{id}/          - Atualizar
+DELETE /{id}/         - Remover (bloqueado se tiver clientes vinculados)
+
+# Contas a Receber (/api/contas-receber)
+GET  /                - Listar (paginado, filtros: tenant_id, cliente_id, status, competencia)
+GET  /{id}            - Obter por ID
+POST /                - Criar
+POST /{id}/baixar     - Registrar pagamento
+DELETE /{id}          - Remover (soft delete)
+
+# Contas a Pagar (/api/contas-pagar)
+GET  /                - Listar (paginado, filtros: tenant_id, status, categoria)
+GET  /{id}            - Obter por ID
+POST /                - Criar
+POST /{id}/baixar     - Registrar pagamento
+DELETE /{id}          - Remover (soft delete)
+
+# Conta Corrente (/api/conta-corrente)
+GET  /clientes/{cliente_id}           - Extrato do cliente (paginado)
+GET  /saldo/cliente/{cliente_id}      - Saldo atual do cliente
+POST /estornar/{lancamento_id}        - Estornar lançamento
+
+# Balance (/api/balance)
+GET  /clientes                  - Listar saldos dos clientes (paginado)
+GET  /resumo-geral              - Resumo consolidado
+POST /recalcular/{cliente_id}   - Recalcular balance de um cliente
+
+# Dashboard (/api/dashboard)
+GET  /resumo            - Cards: total a receber, a pagar, saldo
+GET  /contas-vencendo   - Contas vencendo nos próximos X dias
+
+# CNAB (/api/cnab)
+POST /upload      - Upload de arquivo CNAB (multipart)
+GET  /files       - Listar arquivos (paginado)
+GET  /files/{id}  - Detalhes do arquivo
+
+# Health (/api/health)
+GET  /health          - Health check básico
+GET  /health/diag     - Diagnóstico completo
+GET  /health/monitor  - Incidentes do monitor
+GET  /health/ping     - Ping simples
+
+# APM (Observabilidade)
+POST /apm/frontend-metrics  - Receber métricas do frontend (RUM)
+
+--------------------------------------------------------------------------------
+
+6. REGRAS DE NEGÓCIO IMPORTANTES
+================================================================================
+
+6.1 Financeiro (Ledger imutável)
+   - Ao registrar pagamento de mensalidade (conta a receber):
+     1. Atualiza ContaReceber (valor_pago, status, data_pagamento)
+     2. Cria lançamento na ContaCorrente (com saldo_anterior e saldo_atual)
+     3. Recalcula Balance do cliente
+   - Ao estornar:
+     1. Cria lançamento de estorno na ContaCorrente
+     2. Reverte ContaReceber
+     3. Recalcula Balance
+
+6.2 Cálculo de Balance
+   - saldo = total_pago - total_receber (valores consolidados)
+   - total_receber = soma de ContaReceber pendentes/parciais/atrasadas
+   - total_pago = soma de ContaReceber com status PAGO
+
+6.3 Soft Delete
+   - Cliente: se tiver movimentações → inativa (soft delete)
+   - Cliente: sem movimentações → hard delete (exclui vinculos bancos)
+   - Contas: sempre soft delete (deleted_at)
+   - Banco: bloqueado se tiver clientes vinculados
+
+6.4 CNAB
+   - Upload salva arquivo em disco
+   - Factory pattern para parsers (CNAB400 implementado, CNAB240 esboçado)
+   - Parser identifica transações bancárias
+
+6.5 Segurança
+   - JWT com access token (15min) + refresh token (7 dias)
+   - Rotação de refresh tokens
+   - Senhas com bcrypt
+   - Rate limiting no login (5/min)
+
+6.6 Observabilidade (característica extra)
+   - RUM (Real User Metrics) do frontend
+   - Session Replay (rrweb)
+   - Web Vitals
+   - APM Middleware no backend
+   - Integração com Grafana/Loki
+
+--------------------------------------------------------------------------------
+
+7. MAPEAMENTO PARA MICROSSERVIÇOS
+================================================================================
+
+MICROSSERVIÇO 1: cp-auth-login
+   Responsabilidade: Autenticação, gestão de usuários, sessões
+   Entidades: User, Tenant (parcial - só autenticação)
+   Endpoints: /api/auth (register, login, refresh, logout)
+              /api/health (health check)
+   Dependências: Redis (sessões), PostgreSQL (usuários)
+
+MICROSSERVIÇO 2: cp-registrations
+   Responsabilidade: Cadastro de clientes e instituições financeiras
+   Entidades: Cliente, Banco, BankLayout, cliente_banks
+   Endpoints: /api/clientes, /api/banks
+   Dependências: PostgreSQL
+
+MICROSSERVIÇO 3: cp-accounts-receivable
+   Responsabilidade: Gestão de contas a receber (mensalidades)
+   Entidades: ContaReceber
+   Endpoints: /api/contas-receber
+   Comunicação: Evento ao baixar conta → cp-manager (ledger)
+
+MICROSSERVIÇO 4: cp-accounts-payable
+   Responsabilidade: Gestão de contas a pagar (despesas)
+   Entidades: ContaPagar
+   Endpoints: /api/contas-pagar
+   Comunicação: Evento ao baixar conta → cp-manager (ledger)
+
+MICROSSERVIÇO 5: cp-manager
+   Responsabilidade: Dashboard, saldos consolidados, conta corrente, APM
+   Entidades: ContaCorrente, Balance
+   Endpoints: /api/dashboard, /api/balance, /api/conta-corrente
+   Dependências: PostgreSQL, Redis (cache de dashboard)
+
+MICROSSERVIÇO 6: cp-cnab
+   Responsabilidade: Upload, processamento e gestão de arquivos CNAB
+   Entidades: CnabFile
+   Endpoints: /api/cnab
+   Dependências: PostgreSQL, disco para arquivos
+
+--------------------------------------------------------------------------------
+
+8. ESTRATÉGIA DE COMUNICAÇÃO ENTRE SERVIÇOS
+================================================================================
+
+Síncrona (REST):
+   - cp-accounts-receivable → cp-manager (ao baixar conta, recalcular balance)
+   - cp-accounts-payable → cp-manager (ao baixar conta, recalcular balance)
+
+Assíncrona (eventos):
+   - Evento: "ContaReceberBaixada" → cp-manager recalcula
+   - Evento: "ContaPagarBaixada" → cp-manager recalcula
+   - Meio: RabbitMQ / Kafka (ou eventos HTTP com retry)
+
+Banco de dados:
+   - 1 PostgreSQL com schemas separados ou databases separadas
+   - Cada microserviço acessa APENAS seu(s) schema(s)
+   - Dados compartilhados via API (não via banco)
+
+Schema DB por serviço:
+   - cp-auth-login: schema auth (users, tenants)
+   - cp-registrations: schema registrations (clientes, bancos)
+   - cp-accounts-receivable: schema receivable (contas_receber)
+   - cp-accounts-payable: schema payable (contas_pagar)
+   - cp-manager: schema manager (conta_corrente, balance)
+   - cp-cnab: schema cnab (cnab_files)
+
+--------------------------------------------------------------------------------
+
+9. FRONTEND - PONTOS DE ATENÇÃO
+================================================================================
+
+Arquivos para atualizar na migração:
+   - frontend/src/services/api.js        → Atualizar baseURL ou rotas do gateway
+   - frontend/src/services/authService.js → Já usa /api/auth (mantém)
+   - frontend/src/services/financeiroService.js → Já usa /api/* (mantém)
+   - frontend/vite.config.js             → Proxy para gateway ou MS individual
+
+Páginas do frontend (18):
+   Login, Register, Dashboard, Clientes, ContasReceber, ContasPagar,
+   Extrato, Bancos, CNAB, Testes, APM, APMCenter, APMCenterV2,
+   APMPageV2, NOCPageV2, AlertsV2Page, ReplayPageV2, NOC, Replay
+
+   Nota: Várias páginas APM/NOC/Replay são ferramentas de observabilidade.
+   Podem ser removidas ou mantidas como estão.
+
+--------------------------------------------------------------------------------
+
+10. DEPENDÊNCIAS TÉCNICAS
+================================================================================
+
+Backend (Python → Java):
+   - FastAPI → Spring Boot Web
+   - SQLAlchemy async → Spring Data JPA + Hibernate
+   - Pydantic → Jakarta Validation + DTOs
+   - JWT (python-jose) → Spring Security + JWT (jjwt)
+   - bcrypt (passlib) → Spring Security BCryptPasswordEncoder
+   - Redis (redis-py) → Spring Data Redis Lettuce
+   - Alembic → Flyway / Liquibase
+   - Pydantic Settings → application.yml + @ConfigurationProperties
+   - Loguru → Logback / SLF4J
+   - SlowAPI (rate limit) → Bucket4j / Spring Filter
+   - pytest → JUnit 5 + Mockito + Testcontainers
+
+Infra:
+   - PostgreSQL → Mesmo
+   - Redis → Mesmo
+   - Docker → Docker
+   - Docker Compose → Kind (Kubernetes)
+
+--------------------------------------------------------------------------------
+
+11. ESTRUTURA DE DIRETÓRIOS ALVO
+================================================================================
+
+/home/ivan/Documentos/Projetos/java/center-park/
+├── utils/
+│   └── analise_inicial_center_park-sge.txt    ← Este arquivo
+├── cp-auth-login/
+│   └── (Spring Boot project)
+├── cp-registrations/
+│   └── (Spring Boot project)
+├── cp-accounts-receivable/
+│   └── (Spring Boot project)
+├── cp-accounts-payable/
+│   └── (Spring Boot project)
+├── cp-manager/
+│   └── (Spring Boot project)
+├── cp-cnab/
+│   └── (Spring Boot project)
+├── frontend/
+│   └── (React 19 app - mantido)
+├── helm-charts/          # Helm charts para deploy
+├── k8s/                  # Manifests Kubernetes
+├── .github/
+│   └── workflows/        # GitHub Actions CI/CD
+└── README.md
+
+================================================================================
+FIM DA ANÁLISE INICIAL
+================================================================================

@@ -1,0 +1,1 @@
+CREATE SCHEMA IF NOT EXISTS manager; SET SCHEMA manager;

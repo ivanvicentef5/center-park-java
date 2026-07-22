@@ -1,0 +1,138 @@
+# ======================================================================
+#  compose.services.yml — Microserviços Java Spring Boot
+#  Portas e conexões ajustadas para infraestrutura dedicada
+# ======================================================================
+
+services:
+  cp-auth-login:
+    container_name: cp-auth-login
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-auth-login
+      dockerfile: Dockerfile
+    ports:
+      - "${AUTH_LOGIN_PORT:-8087}:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=auth
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123}
+      APP_JWT_SECRET: ${JWT_SECRET:-super-secret-key-change-in-production-must-be-at-least-256-bits}
+      APP_JWT_ACCESS_TOKEN_EXPIRATION_MINUTES: 15
+      APP_JWT_REFRESH_TOKEN_EXPIRATION_DAYS: 7
+      APP_SESSION_TTL_SECONDS: 86400
+      CACHALOTE_SERVER_URL: ${CACHALOTE_SERVER_URL:-http://191.252.182.109:8090}
+      CACHALOTE_API_KEY: ${CACHALOTE_API_KEY:-7XSc5zI0cWQVSZFWnDNhxmBZQkJWscP-1wPpkitRovT4dTsdmc0VILiq0MZ2iAfh}
+      SERVER_PORT: 8081
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/api/health/ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cp-registrations:
+    container_name: cp-registrations
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-registrations
+      dockerfile: Dockerfile
+    ports:
+      - "${REGISTRATIONS_PORT:-8088}:8088"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=registrations
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      CACHALOTE_SERVER_URL: ${CACHALOTE_SERVER_URL:-http://191.252.182.109:8090}
+      CACHALOTE_API_KEY: ${CACHALOTE_API_KEY:-zvHr797YpYFDTxbUzoBPwN5Kao01Obyx-EJhcYsuI_00QP8shuQC8gG-okc6t2KZ}
+      SERVER_PORT: 8088
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cp-accounts-receivable:
+    container_name: cp-accounts-receivable
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-accounts-receivable
+      dockerfile: Dockerfile
+    ports:
+      - "${RECEIVABLE_PORT:-8083}:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=receivable
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      CACHALOTE_SERVER_URL: ${CACHALOTE_SERVER_URL:-http://191.252.182.109:8090}
+      CACHALOTE_API_KEY: ${RECEIVABLE_CACHALOTE_API_KEY:-}
+      SERVER_PORT: 8083
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cp-accounts-payable:
+    container_name: cp-accounts-payable
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-accounts-payable
+      dockerfile: Dockerfile
+    ports:
+      - "${PAYABLE_PORT:-8084}:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=payable
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      SERVER_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cp-manager:
+    container_name: cp-manager
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-manager
+      dockerfile: Dockerfile
+    ports:
+      - "${MANAGER_PORT:-8085}:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=manager
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123}
+      SERVER_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  cp-cnab:
+    container_name: cp-cnab
+    profiles: ["services", "all"]
+    build:
+      context: ../cp-cnab
+      dockerfile: Dockerfile
+    ports:
+      - "${CNAB_PORT:-8086}:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-centerpark_sge}?currentSchema=cnab
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-centerpark}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      SERVER_PORT: 8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped

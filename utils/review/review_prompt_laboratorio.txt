@@ -1,0 +1,180 @@
+================================================================================
+REVIEW — prompt_inicio.md (Laboratório ServerSpace)
+================================================================================
+Arquivo:    /home/ivan/Documentos/Projetos/java/laboratorio/utils/prompt_inicio.md
+Revisor:    Whale Agent
+Data:       03/07/2026
+Status:     ✅ Aprovado com ressalvas
+================================================================================
+
+1. VISÃO GERAL
+================================================================================
+
+✅ Prompt muito bom! Organização clara, objetivos definidos, restrições
+de hardware explicitadas, arquitetura bem pensada. Nota geral: 8/10.
+
+Os principais acertos:
+- Escolha da ServerSpace (boa alternativa à Hetzner)
+- Preocupação com limite de 4GB RAM (realismo)
+- K3s (correto para hardware limitado)
+- VPC privada + segurança (API na interface privada)
+- Resource limits em todos os componentes
+
+================================================================================
+
+2. PONTOS CRÍTICOS (DEVEM SER AJUSTADOS)
+================================================================================
+
+🔴 2.1 — Longhorn em 4GB RAM é PROBLEMÁTICO
+─────────────────────────────────────────────
+  Longhorn requer no mínimo 1GB de RAM só para o manager, mais iSCSI,
+  mais replicação. Em 4GB vai sufocar o nó.
+
+  ✅ Sugestão: Substituir por Rancher Local Path Provisioner
+     https://github.com/rancher/local-path-provisioner
+     - 0 overhead de RAM
+     - Usa disco local (40GB VPS-1)
+     - Perfeito para lab
+
+  Alternativa: OpenEBS (mais leve que Longhorn, ~200MB RAM)
+
+🔴 2.2 — Dois clusters K3s vs Um cluster só
+─────────────────────────────────────────────
+  O prompt sugere 2 clusters K3s separados (um em cada VPS). Isso
+  adiciona complexidade sem benefício claro para um laboratório:
+
+  ┌──────────────────────────┬──────────────────────────┐
+  │ 🚧 Dois clusters         │ ✅ Um cluster só         │
+  ├──────────────────────────┼──────────────────────────┤
+  │ ArgoCD precisa de        │ ArgoCD + Gitea +         │
+  │ kubeconfig externo       │ workloads no mesmo       │
+  │ para acessar VPS-1       │ cluster → mais simples   │
+  │                          │                          │
+  │ 2x control plane         │ 1 control plane          │
+  │ = mais RAM consumida     │ = menos RAM             │
+  │                          │                          │
+  │ Complexidade extra       │ Foco no aprendizado     │
+  │ sem motivo pedagógico    │ real (GitOps + CI/CD)   │
+  └──────────────────────────┴──────────────────────────┘
+
+  ✅ Sugestão: Usar 1 cluster só
+     - VPS-1: K3s server (control plane + worker)
+     - VPS-2: K3s agent (worker apenas)
+     - ArgoCD, Gitea e MinIO rodam no cluster (distribuídos)
+
+  Se a intenção é aprender multi-cluster (válido!), vale a pena
+  documentar o motivo no prompt.
+
+🔴 2.3 — HashiCorp Agent vs Backend S3
+─────────────────────────────────────────
+  O prompt diz "Configurar HashiCorp Agent para acessar state do
+  Terraform no MinIO". Não existe "HashiCorp Agent" para isso.
+
+  O correto é configurar o backend S3 no Terraform:
+  ```
+  terraform {
+    backend "s3" {
+      endpoint   = "http://10.0.1.2:9000"
+      bucket     = "terraform-state"
+      key        = "infra/terraform.tfstate"
+      region     = "us-east-1"
+      ...
+      skip_credentials_validation = true
+      skip_metadata_api_check     = true
+    }
+  }
+  ```
+
+  ✅ Sugestão: Substituir "HashiCorp Agent" por "Backend S3 do
+     Terraform apontando para MinIO"
+
+================================================================================
+
+3. PONTOS MÉDIOS (MELHORARIAM O PROJETO)
+================================================================================
+
+🟡 3.1 — Falta Nginx Ingress Controller
+─────────────────────────────────────────
+  O prompt expõe ArgoCD via NodePort (30080) e Gitea via porta 3000.
+  Em produção, usa-se Ingress Controller com domínio.
+
+  ✅ Sugerir adicionar: NGINX Ingress Controller
+     - Instala via Helm no cluster
+     - Expõe serviços por hostname (argocd.centerpark.local, etc.)
+     - Prepara para TLS com Cert-Manager depois
+
+🟡 3.2 — Falta Cert-Manager (preparação para TLS)
+────────────────────────────────────────────────────
+  Se for usar domínio real depois, Cert-Manager é essencial.
+
+  ✅ Sugerir adicionar: Cert-Manager + Let's Encrypt (staging)
+     - Já deixar instalado mesmo que sem uso imediato
+
+🟡 3.3 — Porta do ArgoCD (30080 vs 443)
+──────────────────────────────────────────
+  O checklist usa porta 30080 para ArgoCD. Isso funciona, mas o
+  padrão NodePort do ArgoCD server costuma ser 443 redirecionado.
+
+  ✅ Sugestão: Confirmar se quer NodePort ou Ingress. Se Ingress,
+     pode acessar via argocd.10.0.1.2.nip.io (DNS mágico).
+
+🟡 3.4 — Gitea Actions Runner tipo
+─────────────────────────────────────
+  O prompt menciona "Gitea Actions Runner" sem especificar o tipo.
+
+  ✅ Sugestão: Especificar:
+     - Runner Kubernetes (recomendado): roda pods efêmeros
+     - Runner Docker: usa docker-in-docker (mais pesado)
+
+🟡 3.5 — UFW e portas de acesso
+───────────────────────────────────
+  O prompt diz liberar portas 80/443/3000, mas ArgoCD usa 30080
+  NodePort. A regra de UFW precisa incluir 30080 também.
+
+  ✅ Sugestão: Deixar explícito as portas NodePort:
+     - 30080 → ArgoCD
+     - 3000  → Gitea
+     - 9000  → MinIO API
+     - 9001  → MinIO Console
+
+================================================================================
+
+4. PONTOS LEVES (SUGESTÕES)
+================================================================================
+
+🟢 4.1 — Nomes dos nós
+────────────────────────
+  K3s por padrão usa hostname. Sugiro definir hostnames claros:
+    VPS-1: k8s-workload
+    VPS-2: k8s-management
+
+🟢 4.2 — Scripts cloud-init vs bash
+──────────────────────────────────────
+  O prompt pede "scripts bash idempotentes (cloud-init style)".
+  Cloud-init usa formato YAML com #cloud-config. Se for bash puro,
+  usar o termo "bash script idempotente" é mais preciso.
+
+🟢 4.3 — Monitoramento
+─────────────────────────
+  Para um lab completo, vale considerar adicionar:
+    - Prometheus + kube-state-metrics (métricas)
+    - Cachalote-Sonnar (nosso APM, quando estiver pronto)
+  Mas pode ficar para uma fase posterior.
+
+================================================================================
+
+5. PARABÉNS! 🎯
+================================================================================
+
+O prompt está MUITO bom! Você já demonstra domínio de:
+  - Conceitos de rede (VPC, IP privado)
+  - Otimização para hardware limitado (flags K3s, limits)
+  - Segurança (API privada, UFW)
+  - GitOps + CI/CD (ArgoCD + Gitea Actions)
+  - Storage distribuído (Longhorn → vamos trocar)
+
+Com os ajustes sugeridos, o prompt vai de 8/10 para 10/10!
+
+================================================================================
+FIM DA REVIEW
+================================================================================

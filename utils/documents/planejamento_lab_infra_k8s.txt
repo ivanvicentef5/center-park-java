@@ -1,0 +1,217 @@
+================================================================================
+PLANEJAMENTO — Laboratório Infra: K8s + GitOps + APM
+================================================================================
+Objetivo:   Setup de laboratório profissional com 2 VPS para deploy dos
+            microserviços Center-Park-SGE monitorados pelo Cachalote-Sonnar
+Stack:      Terraform + K3s + Helm + ArgoCD + Gitea Actions
+Data:       03/07/2026
+Status:     📋 Planejamento
+================================================================================
+
+1. ARQUITETURA PROPOSTA
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                        INTERNET                                    │
+│                            │                                        │
+│                    ┌───────┴───────┐                                │
+│                    │   DOMÍNIO     │  (cloudflare ou DNS direto)    │
+│                    │  *.centerpark │                                │
+│                    └───────┬───────┘                                │
+│                            │                                        │
+│              ┌─────────────┼─────────────┐                          │
+│              │             │             │                          │
+│         ┌────▼────┐  ┌────▼────┐  ┌────▼────┐                      │
+│         │ VPS 1   │  │ VPS 2   │  │ VPS 3?  │  (opcional)         │
+│         │ Master  │  │ Worker  │  │ Worker  │                      │
+│         └────┬────┘  └────┬────┘  └─────────┘                      │
+│              │            │                                        │
+│              └────────────┘                                        │
+│                       │                                            │
+│              ┌────────▼────────┐                                   │
+│              │   K3s Cluster   │                                   │
+│              │  (Kubernetes)   │                                   │
+│              └────────┬────────┘                                   │
+│                       │                                            │
+│         ┌─────────────┼─────────────┐                              │
+│         │             │             │                              │
+│   ┌─────▼─────┐ ┌────▼────┐ ┌──────▼──────┐                      │
+│   │  Gitea +  │ │ ArgoCD  │ │ Microserviços│                      │
+│   │ Actions   │ │ (GitOps)│ │  Center-Park │                      │
+│   └───────────┘ └─────────┘ └──────┬───────┘                      │
+│                                    │                              │
+│                           ┌────────▼────────┐                     │
+│                           │  Cachalote-     │                     │
+│                           │  Sonnar (APM)   │                     │
+│                           └─────────────────┘                     │
+└─────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+
+2. PROVEDOR RECOMENDADO
+================================================================================
+
+┌─────────────────┬──────────┬───────────────┬────────────────────────┐
+│ Provedor        │ Custo/mês│ RAM/node      │ Facilidade             │
+├─────────────────┼──────────┼───────────────┼────────────────────────┤
+│ 🥇 Hetzner      │ ~€12     │ 2x 4GB RAM   │ API excelente, perf.   │
+│ 🥈 DigitalOcean │ ~$24     │ 2x 2GB RAM   │ Mais fácil, K3s marketplace│
+│ 🥉 Oracle Cloud │ Grátis   │ 4 ARM (24GB) │ Complexo, ARM pode dar  │
+│                 │          │              │ problema com Java       │
+└─────────────────┴──────────┴───────────────┴────────────────────────┘
+
+Recomendação: **Hetzner Cloud** (melhor custo-benefício para lab Java)
+  - 2x CX22 (2 vCPU, 4GB RAM, 40GB SSD) = ~€12/mês
+  - Ou 2x CX21 (2 vCPU, 4GB RAM) = ~€8/mês
+  - API excelente para Terraform
+
+================================================================================
+
+3. TOPOLOGIA DO CLUSTER
+================================================================================
+
+VPS 1 — Master/Control Plane (8GB RAM recomendado)
+├── K3s Server (control plane + worker)
+├── Gitea (git server + CI/CD)
+├── Gitea Actions Runner
+├── ArgoCD (GitOps)
+└── PostgresQL + Redis (shared infra)
+
+VPS 2 — Worker Node (4GB RAM)
+├── K3s Agent (worker only)
+├── Microserviços Center-Park
+│   ├── cp-auth-login
+│   ├── cp-registrations
+│   ├── cp-accounts-receivable
+│   ├── cp-accounts-payable
+│   ├── cp-manager
+│   └── cp-cnab
+├── Cachalote-Sonnar (agente APM)
+└── Nginx Ingress Controller
+
+VPS 3 — Opcional (Worker, 4GB RAM)
+└── Cachalote-Sonnar (backend + collector + grafana)
+
+================================================================================
+
+4. FERRAMENTAS E VERSÕES
+================================================================================
+
+Infra:
+  - Terraform + OpenTofu (provisionamento)
+  - K3s v1.30+ (Kubernetes leve)
+  - Helm v3 (package manager)
+  - Cert-Manager (SSL/TLS)
+  - Nginx Ingress Controller
+
+GitOps:
+  - Gitea v1.22+ (git server auto-hospedado)
+  - Gitea Actions (CI/CD, compatível com GitHub Actions)
+  - ArgoCD v2.12+ (GitOps)
+
+Monitoramento:
+  - Cachalote-Sonnar (APM próprio)
+  - Prometheus + Grafana (métricas)
+  - Loki + Promtail (logs)
+
+CI/CD Flow:
+  Push → Gitea → Gitea Actions (build + test + push image)
+       → ArgoCD (detecta mudança no git) → K8s (aplica)
+
+================================================================================
+
+5. REPOSITÓRIOS GIT (Gitea)
+================================================================================
+
+┌──────────────────────────────────────────────────────────────────┐
+│ 📦 centerpark/                                                   │
+│ ├── 📂 centerpark-manifests     ← Repositório GitOps (ArgoCD)   │
+│ │   ├── 📁 helm-charts/         ← Helm charts dos microserviços │
+│ │   ├── 📁 argocd/              ← App-of-apps ArgoCD            │
+│ │   └── 📁 overlays/            ← Ambientes (dev/staging/prod)  │
+│ │                                                               │
+│ ├── 📂 cp-auth-login            ← Código fonte (já temos)       │
+│ ├── 📂 cp-registrations         ← Código fonte                  │
+│ ├── 📂 cp-accounts-receivable   ← Código fonte                  │
+│ ├── 📂 cp-accounts-payable      ← Código fonte                  │
+│ ├── 📂 cp-manager               ← Código fonte                  │
+│ └── 📂 cp-cnab                  ← Código fonte                  │
+│                                                                  │
+│ 📦 cachalote/                                                   │
+│ └── 📂 cachalote-sonnar         ← Código APM + Helm charts     │
+└──────────────────────────────────────────────────────────────────┘
+
+================================================================================
+
+6. FLUXO DE CI/CD
+================================================================================
+
+1. Dev faz push para Gitea (ex: cp-auth-login)
+2. Gitea Actions detecta o push
+3. Pipeline executa:
+   a. mvn clean test (testes unitários)
+   b. mvn clean package (build JAR)
+   c. docker build (cria imagem)
+   d. docker push (envia para registry interno)
+   e. Atualiza versão no repo centerpark-manifests
+4. ArgoCD detecta mudança no repo centerpark-manifests
+5. ArgoCD sincroniza com o K3s cluster
+6. Cachalote-Sonnar começa a monitorar automaticamente
+
+================================================================================
+
+7. CUSTOS ESTIMADOS
+================================================================================
+
+┌──────────────────────────────┬────────────┬──────────────────────┐
+│ Item                         │ Custo/mês  │ Detalhes             │
+├──────────────────────────────┼────────────┼──────────────────────┤
+│ Hetzner VPS 1 (CX22)         │ ~€8,00     │ 2vCPU, 4GB, 40GB    │
+│ Hetzner VPS 2 (CX22)         │ ~€8,00     │ 2vCPU, 4GB, 40GB    │
+│ Domínio (opcional)           │ ~€10,00    │ centerpark.com.br    │
+│ Cloudflare (free)            │ Grátis     │ DNS + proxy          │
+│ Container Registry (GHCR)    │ Grátis     │ GitHub Container Reg.│
+│ TOTAL                        │ ~€16-26    │ Sem domínio: ~16€   │
+└──────────────────────────────┴────────────┴──────────────────────┘
+
+================================================================================
+
+8. ETAPAS DE IMPLEMENTAÇÃO
+================================================================================
+
+🔴 FASE 1 — FUNDAÇÃO (CRÍTICO):
+  [ ] 1. Criar contas (Hetzner + Cloudflare)
+  [ ] 2. Terraform: provisionar 2 VPS na Hetzner
+  [ ] 3. Instalar K3s no cluster (master + worker)
+  [ ] 4. Instalar Gitea + Gitea Actions
+  [ ] 5. Configurar repositórios Git
+
+🟡 FASE 2 — GITOPS (IMPORTANTE):
+  [ ] 6. Instalar ArgoCD no cluster
+  [ ] 7. Criar Helm charts para cada microserviço
+  [ ] 8. Configurar ArgoCD App-of-apps
+  [ ] 9. Configurar Nginx Ingress + TLS
+
+🟢 FASE 3 — MICROSSERVIÇOS + APM (LEGAL DE TER):
+  [ ] 10. Fazer push do cp-auth-login (já pronto)
+  [ ] 11. Implementar CI/CD pipeline (Gitea Actions)
+  [ ] 12. Deploy dos demais microserviços
+  [ ] 13. Instalar Cachalote-Sonnar + agent Java
+  [ ] 14. Teste de carga + Chaos Engineering
+
+================================================================================
+
+9. PRÓXIMOS PASSOS (TOMADA DE DECISÃO)
+================================================================================
+
+Antes de começar, precisamos decidir:
+
+  ☐ Provedor: Hetzner / DigitalOcean / Oracle Cloud / Outro?
+  ☐ Plano: CX21 (2vCPU, 4GB) ou CX22 (2vCPU, 4GB, 40GB SSD)?
+  ☐ Domínio próprio ou acesso direto por IP?
+  ☐ Container Registry: Docker Hub / GHCR / Gitea Registry / próprio?
+  ☐ Começar com Kind local primeiro (para testar) ou direto nas VPS?
+
+================================================================================
+FIM DO PLANEJAMENTO
+================================================================================

@@ -1,0 +1,43 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: cp-accounts-payable
+  datasource:
+    url: jdbc:postgresql://localhost:15432/centerpark_sge?currentSchema=payable
+    username: centerpark
+    password: centerpark123
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        default_schema: payable
+  flyway:
+    enabled: true
+    schemas: payable
+    default-schema: payable
+    locations: classpath:db/migration
+    create-schemas: true
+
+cachalote:
+  server-url: ${CACHALOTE_SERVER_URL:http://191.252.182.109:8090}
+  service-name: cp-accounts-payable
+  api-key: ${CACHALOTE_API_KEY:}
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    com.centerpark: DEBUG
+    com.cachalote: DEBUG

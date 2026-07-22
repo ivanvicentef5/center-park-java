@@ -1,0 +1,10 @@
+package com.centerpark.payable.controller; import com.centerpark.payable.dto.common.*; import com.centerpark.payable.dto.request.*; import com.centerpark.payable.dto.response.ContaPagarResponse; import com.centerpark.payable.service.ContaPagarService; import jakarta.validation.Valid; import lombok.RequiredArgsConstructor; import org.springframework.data.domain.*; import org.springframework.data.web.PageableDefault; import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.UUID;
+@RestController @RequestMapping("/api/contas-pagar") @RequiredArgsConstructor
+public class ContaPagarController {
+    private final ContaPagarService service;
+    @GetMapping public ResponseEntity<ApiResponse<PageResponse<ContaPagarResponse>>> listar(@RequestParam(required=false) String fornecedor, @RequestParam(required=false) String status, @RequestParam(required=false) String categoria, @PageableDefault(sort="dataVencimento",direction=Sort.Direction.ASC) Pageable p) { return ResponseEntity.ok(ApiResponse.success(PageResponse.from(service.listar(fornecedor, status, categoria, p)))); }
+    @GetMapping("/{uuid}") public ResponseEntity<ApiResponse<ContaPagarResponse>> buscar(@PathVariable UUID uuid) { return ResponseEntity.ok(ApiResponse.success(service.buscar(uuid))); }
+    @PostMapping public ResponseEntity<ApiResponse<ContaPagarResponse>> criar(@Valid @RequestBody ContaPagarRequest req) { return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(service.criar(req), "Conta criada")); }
+    @PostMapping("/{uuid}/baixar") public ResponseEntity<ApiResponse<ContaPagarResponse>> baixar(@PathVariable UUID uuid, @Valid @RequestBody BaixaRequest req) { return ResponseEntity.ok(ApiResponse.success(service.baixar(uuid, req), "Conta baixada")); }
+    @DeleteMapping("/{uuid}") public ResponseEntity<ApiResponse<Void>> remover(@PathVariable UUID uuid) { service.remover(uuid); return ResponseEntity.ok(ApiResponse.success(null, "Conta removida")); }
+}

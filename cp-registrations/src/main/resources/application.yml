@@ -1,0 +1,44 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: cp-registrations
+  datasource:
+    url: jdbc:postgresql://localhost:15432/centerpark_sge?currentSchema=registrations
+    username: centerpark
+    password: centerpark123
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 2
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        default_schema: registrations
+  flyway:
+    enabled: true
+    schemas: registrations
+    default-schema: registrations
+    locations: classpath:db/migration
+    create-schemas: true
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+cachalote:
+  server-url: ${CACHALOTE_SERVER_URL:http://localhost:8090}
+  service-name: cp-registrations
+  api-key: ${CACHALOTE_API_KEY:cachalote-dev-key}
+
+logging:
+  level:
+    com.centerpark: DEBUG
+    com.cachalote: DEBUG
+    org.flywaydb: INFO

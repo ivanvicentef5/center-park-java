@@ -1,0 +1,306 @@
+================================================================================
+TESTES UNITÁRIOS — cp-auth-login
+================================================================================
+Microserviço:  cp-auth-login
+Total testes:  37
+Framework:     JUnit 5 + Mockito + MockMVC + H2
+Data:          30/06/2026
+Status:        ✅ Implementados e APROVADOS (37/37)
+================================================================================
+
+1. RESUMO
+================================================================================
+
+| Classe de Teste              | Tipo               | Qtde | Cobertura           |
+|------------------------------|--------------------|------|---------------------|
+| AuthServiceTest              | Unitário (Mockito) |   9  | AuthService completo|
+| JwtTokenProviderTest         | Unitário (real)    |   7  | JWT criação/validaç.|
+| SessionServiceTest           | Unitário (Mockito) |   8  | SessionService Redis|
+| AuthControllerTest           | Integração (MockMVC)|  7  | Endpoints + erros   |
+| UserRepositoryTest           | Integração (H2)    |   6  | UserRepository      |
+| TOTAL                        |                    |  37  |                     |
+
+================================================================================
+
+2. AuthServiceTest (9 testes)
+================================================================================
+
+Arquivo: cp-auth-login/src/test/java/com/centerpark/auth/service/AuthServiceTest.java
+Tipo: Unitário com Mockito (isola AuthService de dependências)
+Mocks: UserRepository, TenantRepository, PasswordEncoder, JwtTokenProvider, SessionService
+
+2.1 testRegister_Success()
+├── Objetivo: Verificar registro bem-sucedido de novo usuário
+├── Dados: username="maria", email="maria@email.com", password="senha123", fullName="Maria Souza"
+├── Expectativa:
+│   ├── TokenResponse com access_token e refresh_token não nulos
+│   ├── TokenType = "bearer"
+│   ├── ExpiresIn = 900 (15 min)
+│   ├── User salvo com os dados corretos (username, email, hash, tenantId)
+│   └── Sessão criada no Redis
+├── Mock: userRepository.existsByUsername=false, existsByEmail=false,
+│         tenantRepository.findByCnpj=defaultTenant, passwordEncoder.encode=hash,
+│         userRepository.save=user com ID gerado, jwtTokenProvider.*=tokens mock
+└── Status: ✅
+
+2.2 testRegister_DuplicateUsername()
+├── Objetivo: Verificar bloqueio de username duplicado
+├── Dados: username="maria" já existe
+├── Expectativa: DuplicateResourceException com mensagem contendo "Username" e "maria"
+├── Mock: userRepository.existsByUsername=true
+└── Status: ✅
+
+2.3 testRegister_DuplicateEmail()
+├── Objetivo: Verificar bloqueio de email duplicado
+├── Dados: email="maria@email.com" já existe
+├── Expectativa: DuplicateResourceException com mensagem contendo "Email"
+├── Mock: userRepository.existsByUsername=false, existsByEmail=true
+└── Status: ✅
+
+2.4 testLogin_Success()
+├── Objetivo: Verificar login bem-sucedido com credenciais válidas
+├── Dados: username="joao", password="senha123"
+├── Expectativa: TokenResponse com tokens, createSession chamado
+├── Mock: userRepository.findByUsername=existingUser, passwordEncoder.matches=true,
+│         jwtTokenProvider.*=tokens mock
+└── Status: ✅
+
+2.5 testLogin_InvalidPassword()
+├── Objetivo: Verificar bloqueio de senha incorreta
+├── Dados: username="joao", password="senha_errada"
+├── Expectativa: InvalidCredentialsException("Usuário ou senha inválidos")
+├── Mock: userRepository.findByUsername=existingUser, passwordEncoder.matches=false
+└── Status: ✅
+
+2.6 testLogin_InactiveUser()
+├── Objetivo: Verificar bloqueio de usuário inativo
+├── Dados: username="joao" com isActive=false
+├── Expectativa: InvalidCredentialsException("Usuário inativo")
+├── Mock: userRepository.findByUsername=existingUser (inativo)
+└── Status: ✅
+
+2.7 testLogin_UserNotFound()
+├── Objetivo: Verificar comportamento com usuário inexistente
+├── Dados: username="inexistente"
+├── Expectativa: InvalidCredentialsException
+├── Mock: userRepository.findByUsername=empty
+└── Status: ✅
+
+2.8 testRefreshToken_Success()
+├── Objetivo: Verificar renovação de token com refresh token válido
+├── Dados: refreshToken="valid-refresh-token"
+├── Expectativa: Novos tokens retornados, token antigo blacklisted
+├── Mock: jwtTokenProvider.validateTokenWithScope=claims, createAccessToken/Refresh=novos tokens,
+│         validateToken=claims
+└── Status: ✅
+
+2.9 testRefreshToken_InvalidToken()
+├── Objetivo: Verificar rejeição de refresh token inválido
+├── Dados: refreshToken="invalid-token"
+├── Expectativa: UnauthorizedException("Refresh token inválido ou expirado")
+├── Mock: jwtTokenProvider.validateTokenWithScope=null
+└── Status: ✅
+
+2.10 testLogout()
+├── Objetivo: Verificar logout remove sessão e blacklista token
+├── Dados: userUuid, tokenJti
+├── Expectativa: sessionService.removeSession + sessionService.blacklistToken chamados
+└── Status: ✅
+
+================================================================================
+
+3. JwtTokenProviderTest (7 testes)
+================================================================================
+
+Arquivo: cp-auth-login/src/test/java/com/centerpark/auth/security/JwtTokenProviderTest.java
+Tipo: Unitário real (testa JWT sem mocks, usando chave secreta real)
+
+3.1 testCreateAccessToken()
+├── Objetivo: Verificar geração de access token com claims corretas
+├── Dados: userUuid, username
+├── Expectativa: Token não nulo, claims: subject, username, scope="access_token", jti, exp
+└── Status: ✅
+
+3.2 testCreateRefreshToken()
+├── Objetivo: Verificar geração de refresh token
+├── Dados: userUuid, username
+├── Expectativa: Token não nulo, scope="refresh_token"
+└── Status: ✅
+
+3.3 testValidateToken_Valid()
+├── Objetivo: Verificar validação de token válido
+├── Dados: access token recém-criado
+├── Expectativa: Claims retornados com subject correto
+└── Status: ✅
+
+3.4 testValidateToken_Invalid()
+├── Objetivo: Verificar validação de token inválido
+├── Dados: string "token-invalido"
+├── Expectativa: Claims = null
+└── Status: ✅
+
+3.5 testValidateTokenWithScope_AccessToken()
+├── Objetivo: Verificar validação de escopo access_token
+├── Dados: access token com scope=access_token
+├── Expectativa: validateTokenWithScope(access_token) → claims não nulo
+└── Status: ✅
+
+3.6 testValidateTokenWithScope_WrongScope()
+├── Objetivo: Verificar rejeição de escopo incorreto
+├── Dados: access token validado com scope=refresh_token
+├── Expectativa: validateTokenWithScope(refresh_token) → null
+└── Status: ✅
+
+3.7 testGetUserUuidFromToken()
+├── Objetivo: Verificar extração do subject do token
+├── Dados: access token com userUuid
+├── Expectativa: getUserUuidFromToken = userUuid original
+└── Status: ✅
+
+================================================================================
+
+4. SessionServiceTest (8 testes)
+================================================================================
+
+Arquivo: cp-auth-login/src/test/java/com/centerpark/auth/service/SessionServiceTest.java
+Tipo: Unitário com Mockito (isola SessionService do Redis real)
+Mocks: RedisTemplate, ValueOperations
+
+4.1 testCreateSession()
+├── Objetivo: Verificar criação de sessão no Redis
+├── Dados: userUuid="user-123", tokenJti="jti-456"
+├── Expectativa: Chave "session:user-123", valor "jti-456", TTL 86400s
+└── Status: ✅
+
+4.2 testIsValidSession_Exists()
+├── Objetivo: Verificar validação de sessão existente
+├── Mock: redisTemplate.hasKey("session:user-123") = true
+├── Expectativa: isValidSession = true
+└── Status: ✅
+
+4.3 testIsValidSession_NotExists()
+├── Objetivo: Verificar validação de sessão inexistente
+├── Mock: redisTemplate.hasKey("session:user-123") = false
+├── Expectativa: isValidSession = false
+└── Status: ✅
+
+4.4 testRemoveSession()
+├── Objetivo: Verificar remoção de sessão
+├── Dados: userUuid="user-123"
+├── Expectativa: redisTemplate.delete("session:user-123") chamado
+└── Status: ✅
+
+4.5 testBlacklistToken()
+├── Objetivo: Verificar blacklist de token
+├── Dados: tokenJti="jti-789"
+├── Expectativa: Chave "blacklist:jti-789", valor "revoked", TTL 7 dias
+└── Status: ✅
+
+4.6 testIsTokenBlacklisted_True()
+├── Objetivo: Verificar consulta de token na blacklist
+├── Mock: redisTemplate.hasKey("blacklist:jti-789") = true
+├── Expectativa: isTokenBlacklisted = true
+└── Status: ✅
+
+4.7 testIsTokenBlacklisted_False()
+├── Objetivo: Verificar consulta de token não blacklisted
+├── Mock: redisTemplate.hasKey("blacklist:jti-789") = false
+├── Expectativa: isTokenBlacklisted = false
+└── Status: ✅
+
+================================================================================
+
+5. AuthControllerTest (7 testes)
+================================================================================
+
+Arquivo: cp-auth-login/src/test/java/com/centerpark/auth/controller/AuthControllerTest.java
+Tipo: Integração com MockMVC + @WebMvcTest
+Mocks: AuthService, JwtTokenProvider, JwtAuthenticationFilter, CustomUserDetailsService
+
+5.1 testRegister_Success()
+├── Objetivo: Verificar endpoint POST /api/auth/register com dados válidos
+├── Expectativa: HTTP 201, JSON com success=true, accessToken, refreshToken
+└── Status: ✅
+
+5.2 testRegister_ValidationError()
+├── Objetivo: Verificar validação de dados inválidos no register
+├── Dados: username curto, email inválido, senha curta
+├── Expectativa: HTTP 422 (Unprocessable Entity), error="validation_error"
+└── Status: ✅
+
+5.3 testRegister_DuplicateUsername()
+├── Objetivo: Verificar conflito de username duplicado via endpoint
+├── Mock: authService.register lança DuplicateResourceException
+├── Expectativa: HTTP 409 (Conflict), success=false
+└── Status: ✅
+
+5.4 testLogin_Success()
+├── Objetivo: Verificar endpoint POST /api/auth/login
+├── Expectativa: HTTP 200, JSON com accessToken, refreshToken
+└── Status: ✅
+
+5.5 testLogin_InvalidCredentials()
+├── Objetivo: Verificar login com credenciais inválidas
+├── Mock: authService.login lança InvalidCredentialsException
+├── Expectativa: HTTP 401, error="invalid_credentials"
+└── Status: ✅
+
+5.6 testRefresh_Success()
+├── Objetivo: Verificar endpoint POST /api/auth/refresh
+├── Expectativa: HTTP 200, novos tokens
+└── Status: ✅
+
+5.7 testRefresh_InvalidToken()
+├── Objetivo: Verificar refresh com token inválido
+├── Mock: authService.refreshAccessToken lança UnauthorizedException
+├── Expectativa: HTTP 401, error="unauthorized"
+└── Status: ✅
+
+================================================================================
+
+6. UserRepositoryTest (6 testes)
+================================================================================
+
+Arquivo: cp-auth-login/src/test/java/com/centerpark/auth/repository/UserRepositoryTest.java
+Tipo: Integração com H2 (@DataJpaTest)
+Banco: H2 em modo PostgreSQL
+
+6.1 testFindByUsername()
+├── Objetivo: Verificar busca de usuário por username
+├── Dados: Cria usuário "joao_test" com email "joao_test@email.com"
+├── Expectativa: findByUsername retorna Optional com usuário correto
+└── Status: ✅
+
+6.2 testFindByUsername_NotFound()
+├── Objetivo: Verificar busca de username inexistente
+├── Dados: username="inexistente"
+├── Expectativa: Optional.empty()
+└── Status: ✅
+
+6.3 testFindByEmail()
+├── Objetivo: Verificar busca de usuário por email
+├── Dados: Cria usuário "maria_test" com email específico
+├── Expectativa: findByEmail retorna Optional com usuário correto
+└── Status: ✅
+
+6.4 testExistsByUsername_True()
+├── Objetivo: Verificar existência de username
+├── Dados: Cria usuário "user_exist"
+├── Expectativa: existsByUsername = true
+└── Status: ✅
+
+6.5 testExistsByUsername_False()
+├── Objetivo: Verificar não-existência de username
+├── Dados: username="nao_existe"
+├── Expectativa: existsByUsername = false
+└── Status: ✅
+
+6.6 testExistsByEmail_True()
+├── Objetivo: Verificar existência de email
+├── Dados: Cria usuário com email "email_exists@email.com"
+├── Expectativa: existsByEmail = true
+└── Status: ✅
+
+================================================================================
+FIM DA DOCUMENTAÇÃO DE TESTES
+================================================================================

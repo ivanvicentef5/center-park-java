@@ -1,0 +1,20 @@
+# ======================================================================
+#  compose.frontend.yml — Frontend React 19 + Nginx
+#  Porta ajustada para não conflitar com SGE original (:8080)
+# ======================================================================
+
+services:
+  frontend:
+    container_name: centerpark-ms-frontend
+    profiles: ["frontend", "all"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-8089}:80"
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    depends_on:
+      cp-auth-login:
+        condition: service_started
+    restart: unless-stopped

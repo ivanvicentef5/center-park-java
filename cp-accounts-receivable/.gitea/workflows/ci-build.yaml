@@ -1,0 +1,10 @@
+name: CI - cp-accounts-receivable
+on: { push: { branches: [main, master] }, pull_request: { branches: [main, master] } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4 with: { java-version: '17', distribution: 'temurin', cache: maven }
+      - run: cd cp-accounts-receivable && ./mvnw clean package
+      - uses: actions/upload-artifact@v4 with: { name: cp-accounts-receivable-jar, path: cp-accounts-receivable/target/*.jar }

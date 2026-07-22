@@ -1,0 +1,52 @@
+# ======================================================================
+#  docker-compose.infra.yml — Infraestrutura Dedicada
+#  PostgreSQL + Redis (portas exclusivas para os microserviços)
+# ======================================================================
+#
+#  Portas (host:container):
+#    PostgreSQL: 15432 → 5432  (SGE original usa 5432)
+#    Redis:      16379 → 6379  (SGE original usa 6379)
+# ======================================================================
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: centerpark-ms-postgres
+    profiles: ["infra", "all"]
+    environment:
+      POSTGRES_USER: ${DB_USER:-centerpark}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-centerpark123}
+      POSTGRES_DB: ${DB_NAME:-centerpark_sge}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-centerpark}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${DB_PORT:-15432}:5432"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: centerpark-ms-redis
+    profiles: ["infra", "all"]
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "${REDIS_PORT:-16379}:6379"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    name: centerpark-ms-postgres-data
+  redis_data:
+    name: centerpark-ms-redis-data

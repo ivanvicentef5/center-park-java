@@ -1,0 +1,530 @@
+================================================================================
+PLANEJAMENTO — cp-auth-login
+================================================================================
+Microserviço:  cp-auth-login
+Domínio:       Autenticação e gestão de usuários
+Stack:         Java 17+ · Spring Boot 3.x · Spring Security · JWT · Redis · PostgreSQL
+Data:          30/06/2026
+Status:        📋 Planejado (Fase 1)
+================================================================================
+
+1. OBJETIVO
+================================================================================
+
+Implementar o microserviço de autenticação e gestão de usuários do
+Center-Park-SGE, substituindo o router /api/auth do monolito Python FastAPI.
+
+Responsabilidades:
+  - Registro de novos usuários (/api/auth/register)
+  - Login com JWT (access + refresh tokens) (/api/auth/login)
+  - Renovação de access token via refresh token (/api/auth/refresh)
+  - Logout e invalidação de sessão (/api/auth/logout)
+  - Health check do serviço (/api/health)
+
+================================================================================
+
+2. ARQUITETURA
+================================================================================
+
+2.1 Stack Tecnológica
+─────────────────────
+  - Java 17 (LTS)
+  - Spring Boot 3.3+
+  - Spring Web (REST API)
+  - Spring Security 6.x (filtros JWT)
+  - Spring Data JPA (PostgreSQL)
+  - Spring Data Redis (sessões)
+  - Flyway (migrations)
+  - jjwt (io.jsonwebtoken) — JWT
+  - BCrypt (Spring Security) — hash de senhas
+  - Bucket4j — rate limiting (opcional)
+  - SpringDoc OpenAPI — documentação
+  - JUnit 5 + Mockito + Testcontainers — testes
+
+2.2 Dependências do Serviço
+────────────────────────────
+  PostgreSQL ── schema: auth
+    Tabelas:
+      - auth.tenants
+      - auth.users
+      - flyway_schema_history (controle de migrations)
+
+  Redis ── database 0
+    Sessões ativas de usuários (key: session:{user_uuid}, TTL: configurável)
+    Blacklist de tokens revogados (key: token_blacklist:{jti}, TTL: até expirar)
+
+2.3 Fluxo de Autenticação
+──────────────────────────
+  Registro:
+    1. Valida dados (username único, email único, senha forte)
+    2. Cria Tenant padrão se não existir
+    3. Hash da senha com BCrypt
+    4. Persiste User no PostgreSQL
+    5. Gera access_token (15min) + refresh_token (7d)
+    6. Cria sessão no Redis
+    7. Retorna tokens
+
+  Login:
+    1. Busca User por username
+    2. Verifica senha com BCrypt
+    3. Verifica se usuário está ativo
+    4. Gera access_token + refresh_token
+    5. Cria sessão no Redis
+    6. Retorna tokens
+
+  Refresh:
+    1. Decodifica refresh_token (valida escopo "refresh_token")
+    2. Gera NOVOS access_token + refresh_token (rotação)
+    3. Atualiza sessão no Redis
+    4. Retorna novos tokens
+
+  Logout:
+    1. Adiciona refresh_token à blacklist no Redis
+    2. Remove sessão do Redis
+
+================================================================================
+
+3. MODELO DE DADOS (PostgreSQL — schema: auth)
+================================================================================
+
+3.1 Tabela: tenants
+────────────────────
+  id            INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY
+  uuid          UUID NOT NULL UNIQUE DEFAULT gen_random_uuid()
+  nome          VARCHAR(100) NOT NULL
+  nome_reduzido VARCHAR(50)
+  cnpj          VARCHAR(18) NOT NULL UNIQUE
+  endereco      TEXT
+  telefone      VARCHAR(20)
+  email         VARCHAR(100)
+  is_active     BOOLEAN NOT NULL DEFAULT TRUE
+  created_at    TIMESTAMP NOT NULL DEFAULT NOW()
+  updated_at    TIMESTAMP NOT NULL DEFAULT NOW()
+  deleted_at    TIMESTAMP  (soft delete)
+
+3.2 Tabela: users
+──────────────────
+  id              INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY
+  uuid            UUID NOT NULL UNIQUE DEFAULT gen_random_uuid()
+  tenant_id       INTEGER REFERENCES tenants(id)
+  username        VARCHAR(50) NOT NULL UNIQUE
+  email           VARCHAR(100) NOT NULL UNIQUE
+  hashed_password VARCHAR(255) NOT NULL
+  full_name       VARCHAR(100) NOT NULL
+  cpf             VARCHAR(14) NOT NULL DEFAULT ''
+  perfil          INTEGER NOT NULL DEFAULT 3  (1=Admin, 2=Financeiro, 3=Operador)
+  is_active       BOOLEAN NOT NULL DEFAULT TRUE
+  created_at      TIMESTAMP NOT NULL DEFAULT NOW()
+  updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+  deleted_at      TIMESTAMP  (soft delete)
+
+3.3 Migrations Flyway
+──────────────────────
+  V1__create_tenants_table.sql
+  V2__create_users_table.sql
+  V3__seed_default_tenant_and_admin.sql
+    - Tenant padrão: "Estacionamento Padrão"
+    - Usuário admin: admin / admin123 (hash bcrypt)
+
+================================================================================
+
+4. ENDPOINTS DA API
+================================================================================
+
+4.1 POST /api/auth/register
+────────────────────────────
+  Request Body:
+    username:     string (3-50 chars, alfanumérico + underscore)
+    email:        string (email válido)
+    password:     string (8-128 chars)
+    full_name:    string (até 100 chars)
+    cpf:          string (até 14 chars, opcional)
+    tenant_id:    integer (opcional — usa tenant padrão se omitido)
+
+  Response 201:
+    {
+      "success": true,
+      "data": {
+        "access_token": "eyJ...",
+        "refresh_token": "eyJ...",
+        "token_type": "bearer",
+        "expires_in": 900
+      },
+      "message": "Usuário registrado com sucesso"
+    }
+
+  Errors:
+    400 — Username já em uso / Email já em uso
+    422 — Dados inválidos (validação)
+
+4.2 POST /api/auth/login
+─────────────────────────
+  Request Body:
+    username:   string
+    password:   string
+
+  Response 200:
+    { "success": true, "data": { "access_token", "refresh_token", ... }, ... }
+
+  Errors:
+    401 — Usuário ou senha inválidos / Usuário inativo
+    429 — Muitas tentativas (rate limit: 5/min)
+
+4.3 POST /api/auth/refresh
+───────────────────────────
+  Request Body:
+    refresh_token: string
+
+  Response 200:
+    { "success": true, "data": { "access_token", "refresh_token", ... }, ... }
+
+  Errors:
+    401 — Refresh token inválido ou expirado
+
+4.4 POST /api/auth/logout
+──────────────────────────
+  Header: Authorization: Bearer {access_token}
+
+  Response 200:
+    { "success": true, "data": null, "message": "Logout realizado com sucesso" }
+
+4.5 GET /api/health
+────────────────────
+  Response 200:
+    { "success": true, "data": { "status": "ok", "version": "1.0.0", ... } }
+
+================================================================================
+
+5. ESTRUTURA DO PROJETO (Maven)
+================================================================================
+
+cp-auth-login/
+├── pom.xml
+├── src/main/java/com/centerpark/auth/
+│   ├── AuthApplication.java                  ← @SpringBootApplication
+│   ├── config/
+│   │   ├── SecurityConfig.java               ← Spring Security + CORS
+│   │   ├── RedisConfig.java                  ← Redis connection
+│   │   ├── JwtConfig.java                    ← JWT properties
+│   │   └── OpenApiConfig.java                ← SpringDoc
+│   ├── controller/
+│   │   ├── AuthController.java               ← /api/auth/*
+│   │   └── HealthController.java             ← /api/health
+│   ├── dto/
+│   │   ├── request/
+│   │   │   ├── UserRegisterRequest.java
+│   │   │   ├── UserLoginRequest.java
+│   │   │   └── TokenRefreshRequest.java
+│   │   ├── response/
+│   │   │   ├── TokenResponse.java
+│   │   │   ├── UserResponse.java
+│   │   │   └── HealthResponse.java
+│   │   └── common/
+│   │       ├── ApiResponse.java              ← Resposta padronizada
+│   │       └── ErrorResponse.java
+│   ├── entity/
+│   │   ├── Tenant.java                       ← JPA entity
+│   │   └── User.java                         ← JPA entity
+│   ├── enums/
+│   │   └── UserProfile.java                  ← ADMIN=1, FINANCEIRO=2, OPERADOR=3
+│   ├── exception/
+│   │   ├── GlobalExceptionHandler.java       ← @ControllerAdvice
+│   │   ├── DuplicateResourceException.java
+│   │   ├── InvalidCredentialsException.java
+│   │   └── UnauthorizedException.java
+│   ├── repository/
+│   │   ├── TenantRepository.java             ← JPA Repository
+│   │   └── UserRepository.java               ← JPA Repository
+│   ├── security/
+│   │   ├── JwtTokenProvider.java             ← Geração/validação de JWT
+│   │   ├── JwtAuthenticationFilter.java      ← OncePerRequestFilter
+│   │   └── CustomUserDetailsService.java     ← UserDetailsService
+│   └── service/
+│       ├── AuthService.java                  ← Lógica de autenticação
+│       └── SessionService.java               ← Redis session management
+├── src/main/resources/
+│   ├── application.yml                       ← Config principal
+│   ├── application-dev.yml                   ← Dev profile
+│   └── db/migration/
+│       ├── V1__create_tenants_table.sql
+│       ├── V2__create_users_table.sql
+│       └── V3__seed_default_tenant_and_admin.sql
+└── src/test/java/com/centerpark/auth/
+    ├── controller/
+    │   └── AuthControllerTest.java
+    ├── service/
+    │   ├── AuthServiceTest.java
+    │   └── SessionServiceTest.java
+    ├── security/
+    │   └── JwtTokenProviderTest.java
+    └── repository/
+        └── UserRepositoryTest.java
+
+================================================================================
+
+6. PLANO DE TESTES UNITÁRIOS
+================================================================================
+
+6.1 AuthServiceTest
+────────────────────
+  ✔ testRegister_Success()
+    - Dados válidos → cria User, retorna tokens
+    - Verificar: hash da senha, geração de UUID, tokens não nulos
+
+  ✔ testRegister_DuplicateUsername()
+    - Username já existe → lança DuplicateResourceException
+
+  ✔ testRegister_DuplicateEmail()
+    - Email já existe → lança DuplicateResourceException
+
+  ✔ testLogin_Success()
+    - Credenciais válidas → retorna tokens
+
+  ✔ testLogin_InvalidPassword()
+    - Senha errada → lança InvalidCredentialsException
+
+  ✔ testLogin_InactiveUser()
+    - Usuário inativo → lança InvalidCredentialsException
+
+  ✔ testRefreshToken_Success()
+    - Refresh token válido → novos tokens
+
+  ✔ testRefreshToken_InvalidToken()
+    - Token inválido/expirado → lança UnauthorizedException
+
+6.2 JwtTokenProviderTest
+─────────────────────────
+  ✔ testCreateAccessToken()
+    - Gera token JWT com claims corretas (sub, username, scope, exp, jti)
+
+  ✔ testCreateRefreshToken()
+    - Gera refresh token com scope="refresh_token" e exp=7d
+
+  ✔ testValidateToken_Valid()
+    - Token válido → retorna payload
+
+  ✔ testValidateToken_Expired()
+    - Token expirado → retorna null / lança exceção
+
+  ✔ testValidateToken_WrongScope()
+    - Access token usado como refresh → rejeita
+
+6.3 SessionServiceTest
+───────────────────────
+  ✔ testCreateSession()
+    - Salva sessão no Redis com TTL correto
+
+  ✔ testValidateSession()
+    - Sessão existe → true
+    - Sessão expirada → false
+
+  ✔ testRemoveSession()
+    - Remove sessão do Redis
+
+  ✔ testIsTokenBlacklisted()
+    - Token blacklisted → true
+    - Token não blacklisted → false
+
+6.4 AuthControllerTest (MockMVC)
+─────────────────────────────────
+  ✔ testRegister_Endpoint()
+    - POST /api/auth/register com body válido → 201 + tokens
+
+  ✔ testRegister_ValidationError()
+    - POST /api/auth/register com body inválido → 422
+
+  ✔ testLogin_Endpoint()
+    - POST /api/auth/login com credenciais → 200 + tokens
+
+  ✔ testLogin_WrongPassword()
+    - POST /api/auth/login com senha errada → 401
+
+6.5 UserRepositoryTest (Testcontainers)
+────────────────────────────────────────
+  ✔ testFindByUsername()
+  ✔ testFindByEmail()
+  ✔ testExistsByUsername()
+
+================================================================================
+
+7. CONFIGURAÇÕES (application.yml)
+================================================================================
+
+```yaml
+server:
+  port: 8081
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: cp-auth-login
+  datasource:
+    url: jdbc:postgresql://localhost:5432/centerpark_sge?currentSchema=auth
+    username: centerpark
+    password: centerpark123
+  jpa:
+    hibernate:
+      ddl-auto: validate  # Flyway gerencia o schema
+    show-sql: true
+  flyway:
+    schemas: auth
+    default-schema: auth
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: redis123
+      database: 0
+      timeout: 2000ms
+
+app:
+  jwt:
+    secret: "super-secret-key-change-in-production"
+    access-token-expiration-minutes: 15
+    refresh-token-expiration-days: 7
+  session:
+    ttl-seconds: 86400
+  rate-limit:
+    login-max-attempts: 5
+    login-window-minutes: 1
+```
+
+================================================================================
+
+8. DEPENDÊNCIAS (pom.xml)
+================================================================================
+
+Spring Boot Starters:
+  spring-boot-starter-web
+  spring-boot-starter-data-jpa
+  spring-boot-starter-data-redis
+  spring-boot-starter-security
+  spring-boot-starter-validation
+  spring-boot-starter-actuator
+
+Third-party:
+  flyway-core / flyway-database-postgresql
+  jjwt-api / jjwt-impl / jjwt-jackson (0.12.x)
+  springdoc-openapi-starter-webmvc-ui (2.x)
+  bucket4j-core (opcional, rate limit)
+  lombok
+
+Test:
+  spring-boot-starter-test
+  spring-security-test
+  testcontainers / testcontainers-postgresql (para integração)
+  H2 (para testes unitários de repositório)
+  awaitility
+
+================================================================================
+
+9. PADRÕES E CONVENÇÕES
+================================================================================
+
+Respostas padronizadas (ApiResponse):
+  {
+    "success": true|false,
+    "data": { ... } | null,
+    "message": "string",
+    "error": "string | null"  ← apenas em erro
+  }
+
+Tratamento de erros:
+  - GlobalExceptionHandler com @ControllerAdvice
+  - Erros de validação → 422 ValidationErrorResponse
+  - Erros de negócio → 400/401/404/409 conforme semântica
+  - Erros internos → 500 (sem detalhes em produção)
+
+Códigos de erro (error field):
+  - "duplicate_username" — username já existe
+  - "duplicate_email" — email já existe
+  - "invalid_credentials" — usuário/senha inválidos
+  - "user_inactive" — usuário desativado
+  - "token_invalid" — token inválido/expirado
+  - "session_expired" — sessão expirada
+  - "rate_limit_exceeded" — muitas tentativas
+
+Senhas:
+  - Mínimo 8 caracteres
+  - Armazenadas com BCrypt (Spring Security)
+  - Nunca retornadas nas respostas
+
+JWT:
+  - Claims: sub (user uuid), username, scope (access_token|refresh_token),
+            jti (unique ID para blacklist), exp, iat
+  - Access token: 15 minutos
+  - Refresh token: 7 dias (com rotação)
+
+================================================================================
+
+10. DOCKER / CONTAINERIZAÇÃO
+================================================================================
+
+10.1 Estratégia Docker Compose
+──────────────────────────────
+  Abordagem: Híbrida com profiles (Docker Compose v2 + include)
+    
+  Estrutura:
+    center-park/
+    ├── docker-compose.yml              ← Orquestrador principal (include)
+    ├── .env                             ← Variáveis de ambiente
+    ├── compose/
+    │   ├── compose.infra.yml           ← PostgreSQL + Redis
+    │   ├── compose.services.yml        ← 6 microserviços Java
+    │   ├── compose.frontend.yml        ← Frontend React + Nginx
+    │   └── init-db.sql                 ← Cria schemas no PostgreSQL
+    ├── cp-auth-login/Dockerfile         ← Multi-stage build
+    ├── Dockerfile.template              ← Template para demais MS
+    
+  Comandos de uso:
+    docker compose up -d                  → Sobe tudo (infra + serviços + frontend)
+    docker compose --profile infra up -d  → Só PostgreSQL + Redis
+    docker compose up -d cp-auth-login    → Serviço específico + infra
+  
+  Profiles: infra / services / frontend / all (default)
+
+10.2 Dockerfile (cp-auth-login)
+────────────────────────────────
+  - Multi-stage build:
+    Stage 1 (build): maven:3.9-eclipse-temurin-17-alpine → mvn clean package
+    Stage 2 (runtime): eclipse-temurin:17-jre-alpine (non-root user)
+  - Healthcheck: wget /api/health/ping a cada 15s
+  - Porta: 8081
+
+10.3 Schemas PostgreSQL
+────────────────────────
+  Cada microserviço tem seu schema isolado:
+    auth          → cp-auth-login
+    registrations → cp-registrations
+    receivable    → cp-accounts-receivable
+    payable       → cp-accounts-payable
+    manager       → cp-manager
+    cnab          → cp-cnab
+  
+  Schemas são criados automaticamente via init-db.sql montado
+  no docker-entrypoint-initdb.d do PostgreSQL.
+
+================================================================================
+
+11. PENDÊNCIAS E OBSERVAÇÕES
+================================================================================
+
+  [x] Setup inicial do projeto Maven (pom.xml + estrutura)
+  [x] Configurações (application.yml + profiles)
+  [x] Entities: User, Tenant (JPA)
+  [x] Repositories: UserRepository, TenantRepository
+  [x] Flyway migrations (V1, V2, V3)
+  [x] DTOs: Request/Response/Common (7 classes)
+  [x] Security: JwtTokenProvider, JwtAuthenticationFilter
+  [x] Service: AuthService + SessionService (Redis)
+  [x] Controller: AuthController + HealthController
+  [x] Exception: GlobalExceptionHandler + 3 exceções customizadas
+  [x] Testes unitários: 37 testes em 5 classes
+  [x] Dockerfile + docker-compose híbrido com profiles
+  [ ] Teste funcional (Fase 6 — aguardando usuário)
+
+================================================================================
+FIM DO PLANEJAMENTO
+================================================================================

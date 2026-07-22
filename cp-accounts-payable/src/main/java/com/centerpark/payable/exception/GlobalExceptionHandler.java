@@ -1,0 +1,8 @@
+package com.centerpark.payable.exception; import com.centerpark.payable.dto.common.ApiResponse; import lombok.extern.slf4j.Slf4j; import org.springframework.http.*; import org.springframework.validation.FieldError; import org.springframework.web.bind.*; import org.springframework.web.bind.annotation.*; import java.util.stream.Collectors;
+@Slf4j @RestControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(ResourceNotFoundException.class) public ResponseEntity<ApiResponse<Void>> handleNotFound(ResourceNotFoundException ex) { return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(ex.getMessage(), "not_found")); }
+    @ExceptionHandler(BusinessRuleException.class) public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessRuleException ex) { return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(ApiResponse.error(ex.getMessage(), "business_error")); }
+    @ExceptionHandler(MethodArgumentNotValidException.class) public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) { String errs = ex.getBindingResult().getFieldErrors().stream().map(FieldError::getDefaultMessage).collect(Collectors.joining("; ")); return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(ApiResponse.error("Erro de validação: "+errs, "validation_error")); }
+    @ExceptionHandler(Exception.class) public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex) { log.error("Erro interno", ex); return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error("Erro interno", "internal_error")); }
+}

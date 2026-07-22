@@ -1,0 +1,26 @@
+# ======================================================================
+#  docker-compose.yml — Center-Park-SGE (Microserviços)
+#  Infraestrutura Dedicada — Portas exclusivas
+# ======================================================================
+#
+#  ⚠️  Portas para não conflitar com outros projetos:
+#      PostgreSQL :15432  (SGE original usa :5432)
+#      Redis      :16379  (SGE original usa :6379)
+#      auth-login :8087   (Linkzilla usa :8081)
+#      frontend   :8089   (SGE original usa :8080)
+#      demais MS  :8082-8086 (livres)
+#
+#  Uso:
+#    docker compose up -d              → Sobe tudo
+#    docker compose --profile infra up → Só PostgreSQL + Redis
+#    docker compose up -d cp-auth-login → Serviço específico
+#
+#  Profiles: infra / services / frontend / all (default)
+# ======================================================================
+
+name: centerpark-ms
+
+include:
+  - compose/compose.infra.yml
+  - compose/compose.services.yml
+  - compose/compose.frontend.yml
