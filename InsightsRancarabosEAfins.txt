@@ -1,4 +1,65 @@
 ======================================================================
+
+======================================================================
+--- IMAGEPULLBACKOFF RESOLVIDO (pós-21/07/2026) ---
+======================================================================
+
+✅ IMAGEPULLBACKOFF CORRIGIDO
+  - ghcr-pull-secret criado com dockerconfigjson
+  - Secret cachalote-api-keys recriado (todas as 6 chaves)
+  - Deployments recriados com imagePullSecrets
+
+📊 5/6 MS RODANDO NO K8s (só falta cp-registrations)
+  - VPS-1: cp-auth-login ✅, cp-manager ✅, cp-auth-pgsql ✅
+  - VPS-2: cp-auth-redis ✅, cp-accounts-receivable ✅, cp-accounts-payable ✅, cp-cnab ✅
+
+======================================================================
+--- HOST HEADER + CCS CAPTURE (23/07/2026) ---
+======================================================================
+
+✅ CACHALOTE FILTER ATUALIZADO
+  - CachaloteFilter.extractHost(): X-Forwarded-Host > Host > serverName
+  - MetricHttpClient: host nas metricas + http.host nos traces
+  - 15/15 testes unitarios criados e passando
+
+📌 PENDENTE: Rebuildar imagem Docker do cachalote-agent para demais MSs
+
+======================================================================
+--- FIX API KEY cp-auth-login (23/07/2026) ---
+======================================================================
+
+✅ API KEY 401 CORRIGIDA
+  - Deployment usava chave do CCS (4UzPnhLM...) ao inves da propria
+  - Chave corrigida para 7XSc5zI0... (registrada no Cachalote)
+  - Pod restartado, rollout concluido
+  - 74.529 metricas, 497 tipos, last_seen ativo
+
+======================================================================
+--- SESSAO 26/07/2026 — CRIACAO DO BET-PARK (NOVO PROJETO PYTHON) ---
+======================================================================
+
+✅ BET-PARK CRIADO DO ZERO
+  - Repo: github.com/ivanvicentef5/bet-park
+  - Local: /home/ivan/Documentos/Projetos/java/bet-park
+  - 47 arquivos, 2.959 linhas, commit 27f40ef
+
+🐍 BACKEND: Python 3.11+ · FastAPI · SQLAlchemy 2.0 async
+  - Core: config, database (asyncpg), security (JWT), redis
+  - Models: User (UUID, balance, role), Bet (status, odds, P&L)
+  - API: auth (register/login/refresh/me), bets (CRUD + settle + stats)
+
+⚛️ FRONTEND: React 19 · Vite · Tailwind v4 · shadcn/ui
+  - LoginPage (template visual do Cachalote-sonnar com sonar canvas)
+  - Layout com sidebar + user info + saldo + navegacao
+  - Dashboard, NewBet, BetList, BetDetail, BetStats
+
+🐳 INFRA: Docker Compose (PostgreSQL, Redis, Backend, Frontend Nginx)
+
+📌 NOTA: Sem integracao com Cachalote-Sonnar
+📌 NOTA: Template frontend inspirado no Cachalote (dev.v0)
+📌 NOTA: Memoria salva no Whale (project/bet-park-criado)
+
+======================================================================
 📂 CENTER-PARK-SGE — MIGRAÇÃO JAVA SPRING BOOT
 📁 /home/ivan/Documentos/Projetos/java/center-park
 ======================================================================

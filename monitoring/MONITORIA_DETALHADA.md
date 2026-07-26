@@ -264,4 +264,9 @@ sh monitoring/scripts/auto-save-session.sh "mensagem do save"
 | 21/07 | 📦 Monorepo GitHub | github.com/ivanvicentef5/center-park-java |
 | 21/07 | 📚 Documentação | CACHALOTE_INTEGRATION.md, contexto crítico, TEST_REPORTs |
 
+| pós-21/07 | 🐳 ImagePullBackOff resolvido | ghcr-pull-secret criado, cachalote-api-keys recriado com 6 chaves, deployments com imagePullSecrets. 5/6 MS rodando no K8s |
+| 23/07 | 🛡️ Host Header + CCS Capture | CachaloteFilter.extractHost(), MetricHttpClient com host nas métricas/traces. 15 testes unitários. Pendente: rebuild imagem docker cachalote-agent |
+| 23/07 | 🔑 Fix API Key cp-auth-login 401 | Deployment usava chave do CCS. Corrigido para a chave correta (7XSc5zI0...). Pod restartado. 74.529 métricas, 497 tipos |
+| 26/07 | 🆕 Bet-Park (Python) | Novo projeto: github.com/ivanvicentef5/bet-park. Python 3.11+ · FastAPI · SQLAlchemy async · React 19 · Tailwind v4. 47 arquivos, sem Cachalote |
+
 **Byamba 🐎 — ShowRRasco! 🛹🔥**
